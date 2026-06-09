@@ -1,0 +1,1 @@
+[{"query":"im building a coding agent and every time a session ends it forgets everything. i want to give it persistent storage it can write notes to and read back next session. how do i wire that up?","should_trigger":true}]

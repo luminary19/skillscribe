@@ -1,0 +1,18 @@
+# Python virtual environment
+.venv/
+venv/
+
+# Python caches
+__pycache__/
+*.py[cod]
+*.egg-info/
+.pytest_cache/
+
+# Secrets — never commit keys/env files
+*.env
+.env
+.env.*
+
+# SkillScribe run artifacts (generated skills under skills/ are kept;
+# only the transient run manifest is ignored)
+skills/_run/

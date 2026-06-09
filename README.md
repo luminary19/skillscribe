@@ -58,3 +58,66 @@ SkillScribe currently works alongside these AI coding tools:
 | **Gemini** | Google | ✅ Supported |
 
 > More integrations on the way — see the [Changelog](https://github.com/luminary19/skillscribe/releases).
+
+## 🛠️ How it works
+
+SkillScribe watches YouTube videos with **Gemini** (natively, via URL — no downloading) and selectively
+mines the reusable techniques into **Claude Code skills**. Most of a talk is filler, ads, and intros;
+SkillScribe extracts only what's worth keeping, scores it, and prunes the rest.
+
+```
+request ──▶ discover ──▶ watch (Gemini) ──▶ generate SKILL.md ──▶ review + prune
+ "watch 5      (yt-dlp)     full video+audio;     score-gated;        keep/revise/discard
+  videos on                excludes ads/intros   per technique       + Suggested Agents
+  prompting"
+```
+
+Two layers:
+
+- **Agent surface** — a callable `/skillscribe` Claude Code skill plus a `skillscribe-reviewer` subagent
+  (`.claude/`). This is what you invoke; it orchestrates the loop and confirms cost before watching.
+- **Tool layer** — the `skill_miner` Python package the agent drives, with deterministic subcommands.
+
+## 🚀 Usage
+
+### As a Claude Code agent (recommended)
+
+From the repo, just ask:
+
+```
+/skillscribe watch 5 videos on prompting released in 2025
+```
+
+The agent discovers the videos, shows them with a cost estimate, **asks before watching** (each video is a
+paid Gemini call), generates skills, then reviews and prunes them into `skills/` with a `skills/REVIEW.md`.
+
+### Directly via the CLI
+
+```powershell
+# one-time setup
+python -m venv .venv
+.venv\Scripts\python.exe -m pip install -r requirements.txt
+$env:GEMINI_API_KEY = "<your-key>"        # environment only; never written to a file
+
+# free steps (no API calls)
+.venv\Scripts\python.exe -m skill_miner parse    "watch 5 videos on prompting released in 2025"
+.venv\Scripts\python.exe -m skill_miner discover "watch 5 videos on prompting released in 2025"
+
+# paid steps
+.venv\Scripts\python.exe -m skill_miner run "watch 5 videos on claude code tips" --dry-run   # 1 video, writes nothing
+.venv\Scripts\python.exe -m skill_miner run "watch 5 videos on claude code tips" --yes        # full batch
+```
+
+**Subcommands:** `parse` · `discover` · `watch <url>` · `generate <watch.json>` · `run`.
+**Global flags:** `--model` (default `gemini-3.1-pro-preview`) · `--threshold` (default `6`) · `--output-dir` (default `skills`) · `--media-resolution` (default `low`).
+
+> ⚠️ Each watched video is a paid Gemini API call. To keep costs predictable, video is sent at **low media
+> resolution by default** (~3× fewer tokens than high — roughly **$0.25 for a 15-min video** vs. ~$1.20).
+> Raise it only if you need it: `--media-resolution high`. `--dry-run` watches exactly one video and writes
+> nothing; a real batch (more than one video) requires `--yes`. `GEMINI_API_KEY` is read from the environment only.
+
+## 📦 Requirements
+
+- Python 3.11+ (developed on 3.14)
+- A `GEMINI_API_KEY` ([Google AI Studio](https://aistudio.google.com/apikey))
+- Dependencies: [`google-genai`](https://pypi.org/project/google-genai/), [`yt-dlp`](https://pypi.org/project/yt-dlp/) (pinned in `requirements.txt`)

@@ -1,0 +1,4 @@
+# SkillScribe tool-layer dependencies (pinned).
+# Only these two are permitted — see plan constraints.
+google-genai==2.8.0
+yt-dlp==2026.3.17
