@@ -13,8 +13,16 @@ import sys
 from .config import Config
 from .schema import EXTRACTION_PROMPT, WATCH_RESULT_SCHEMA
 
-# Ordered fallbacks if the configured model id does not resolve.
-_FALLBACK_MODELS = ["gemini-3-pro", "gemini-2.5-pro", "gemini-2.5-flash"]
+# Ordered fallbacks if the configured model id does not resolve. Kept within the
+# Gemini 3 generation first (closest capability to the default 3.1-pro-preview)
+# before dropping to 2.5, so a Pro-preview outage doesn't silently downgrade two
+# generations. All ids verified available via models.list.
+_FALLBACK_MODELS = [
+    "gemini-3-pro-preview",
+    "gemini-3-flash-preview",
+    "gemini-2.5-pro",
+    "gemini-2.5-flash",
+]
 
 _resolved_cache: dict[str, str] = {}
 
