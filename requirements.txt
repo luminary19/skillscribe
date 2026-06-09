@@ -1,4 +1,8 @@
 # SkillScribe tool-layer dependencies (pinned).
-# Only these two are permitted — see plan constraints.
+# The miner itself uses only these two — see plan constraints.
 google-genai==2.8.0
 yt-dlp==2026.3.17
+
+# Required by the bundled skill-creator (.claude/skills/skill-creator/) — its
+# description-optimizer and packaging scripts parse SKILL.md YAML frontmatter.
+PyYAML==6.0.2

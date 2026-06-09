@@ -48,6 +48,10 @@ Run from the repo root. The tool layer lives in `skill_miner/` and runs inside t
   ```powershell
   $env:GEMINI_API_KEY = "<key>"   # current PowerShell session only
   ```
+- **skill-creator (bundled).** Step 5 needs the `skill-creator` skill. It is **vendored into this repo** at
+  `.claude/skills/skill-creator/` (Apache-2.0, Anthropic — see its `VENDORED.md`), so it works without any
+  plugin install. `requirements.txt` already includes the one dep its scripts need (`PyYAML`). Don't try to
+  install or modify the user's global plugins — the bundled copy is the source of truth.
 
 Throughout, invoke the tool as: `.venv\Scripts\python.exe -m skill_miner <subcommand> ...`
 Optional global flags: `--model <id>` (default `gemini-3.1-pro-preview`), `--threshold <n>` (default 6),
@@ -96,9 +100,9 @@ writes its skills.
 Watch the tool's stderr: it logs each skill written, each sub-threshold skill skipped, and the resolved
 model id (if `gemini-3.1-pro-preview` was unavailable and it fell back, surface that to the user).
 
-## 4. Review + prune (you do this — it is the point of the agent)
+## 4. Triage + prune (reviewer subagent)
 
-Once skills exist on disk, hand off to the reviewer subagent:
+Once skills exist on disk, hand off to the reviewer subagent for fast triage:
 
 > Spawn the `skillscribe-reviewer` agent (via the Agent tool) and point it at the `skills/` directory and
 > `skills/_run/manifest.json`.
@@ -108,17 +112,59 @@ The reviewer reads every generated `skills/<kebab>/SKILL.md` plus the manifest r
   **## Suggested Agents** section proposing subagents composed from the kept skills;
 - **deletes** the folders of skills it marks *discard*.
 
-If you do it inline instead of spawning the subagent, follow the same contract exactly.
+This is triage only — it decides what survives. The survivors are not yet polished to Claude's skill
+standard; that is Step 5. If you do the triage inline instead of spawning the subagent, follow the same
+contract exactly.
 
-## 5. Report
+## 5. Harden each survivor with skill-creator (full loop)
+
+For **each non-discarded skill** (keep *and* revise), run the **`skill-creator`** skill to bring the mined
+draft up to Claude's skill format and quality. **This must run here, in the main agent** — invoke it with
+the **Skill tool**, name `skill-creator`. That name resolves to the copy **bundled in this repo** at
+`.claude/skills/skill-creator/` (no plugin install needed; if the user also has the `skill-creator:skill-creator`
+plugin, either works). Its scripts (`scripts.run_loop`, `scripts.package_skill`, `eval-viewer/generate_review.py`)
+run from that bundled directory. The `skillscribe-reviewer` subagent *cannot* do this — it has no Skill tool.
+Process skills **one at a time**.
+
+The mined `SKILL.md` is an existing draft, so enter skill-creator at its improve/eval stage rather than
+authoring from scratch. Per skill, run skill-creator's loop:
+
+1. **Draft 2–3 realistic test prompts** for the technique (the kind of request a real user would type).
+2. **Run the test cases** — spawn with-skill *and* baseline subagents for each (skill-creator's Step 1–4),
+   grade, and aggregate the benchmark.
+3. **Open the eval viewer** (`eval-viewer/generate_review.py`) so the user reviews the outputs, then wait
+   for their feedback. *(This human-review pause is intrinsic to the loop — do not skip it.)*
+4. **Revise the `SKILL.md`** from the feedback + benchmark, and re-run until the user is satisfied or
+   feedback is empty.
+5. **Optimize the description** for triggering (`scripts/run_loop.py`), then apply `best_description` to
+   the frontmatter.
+6. **Package** the skill (`scripts/package_skill.py`) if a `present_files`/packaging path is available.
+
+Preserve each skill's `## Provenance` section through the rewrite (source video, timestamps, score) — it is
+SkillScribe's audit trail and skill-creator won't know to keep it.
+
+**Throughput note (not a money gate):** the only metered, pay-per-use cost in SkillScribe is the Gemini
+watch (Step 3, separate API key). This Step 5 loop runs entirely inside Claude Code on the user's
+subscription — **no extra Gemini calls, no per-call dollar charges**. Its real costs are wall-clock time,
+plan usage / rate-limit consumption (each skill fans out several subagent runs), and the user's review
+attention. So: a single skill or a small set — just proceed. Before starting the loop over a **large**
+batch of survivors, give the user a one-line heads-up that it's a long, interactive, per-skill process and
+let them confirm or pick a subset.
+
+## 6. Report
 
 Summarize for the user: videos watched, skills written vs. skipped (with scores), what the review kept /
-revised / discarded, the Suggested Agents, and the paths to `skills/REVIEW.md` and the kept `SKILL.md`
-folders.
+revised / discarded, how each survivor changed after the skill-creator loop (description/body/benchmark),
+the Suggested Agents, and the paths to `skills/REVIEW.md` and the final `SKILL.md` folders (and any packaged
+`.skill` files).
 
 ## Guardrails
 
-- Never watch more than one video without explicit approval (cost gate).
+- Never watch more than one video without explicit approval (the Gemini cost gate — that is the only
+  metered-dollar step).
+- The Step 5 skill-creator loop is subscription compute, not metered dollars — don't gate it as if it costs
+  money; only flag time/attention before a large batch.
 - Never write the API key to any file; it is environment-only.
 - Only delete skill folders the reviewer explicitly marks *discard* — nothing else.
+- Preserve the `## Provenance` block when skill-creator rewrites a skill.
 - If a step errors twice, stop and surface it rather than guessing.
