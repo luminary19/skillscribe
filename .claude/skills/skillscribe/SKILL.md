@@ -116,55 +116,67 @@ This is triage only — it decides what survives. The survivors are not yet poli
 standard; that is Step 5. If you do the triage inline instead of spawning the subagent, follow the same
 contract exactly.
 
-## 5. Harden each survivor with skill-creator (full loop)
+## 5. Harden → Optimize → Package each survivor (skill-creator; no output A/B)
 
-For **each non-discarded skill** (keep *and* revise), run the **`skill-creator`** skill to bring the mined
-draft up to Claude's skill format and quality. **This must run here, in the main agent** — invoke it with
-the **Skill tool**, name `skill-creator`. That name resolves to the copy **bundled in this repo** at
-`.claude/skills/skill-creator/` (no plugin install needed; if the user also has the `skill-creator:skill-creator`
-plugin, either works). Its scripts (`scripts.run_loop`, `scripts.package_skill`, `eval-viewer/generate_review.py`)
-run from that bundled directory. The `skillscribe-reviewer` subagent *cannot* do this — it has no Skill tool.
-Process skills **one at a time**.
+For **each non-discarded skill** (keep *and* revise), refine the thin mined `SKILL.md` into a proper Claude
+skill using the **`skill-creator`** skill. Invoke it with the **Skill tool**, name `skill-creator` (resolves
+to the copy **bundled in this repo** at `.claude/skills/skill-creator/`; no plugin install needed). Do this
+**in the main agent** — the `skillscribe-reviewer` subagent has no Skill tool. Process skills **one at a
+time**, in three phases:
 
-The mined `SKILL.md` is an existing draft, so enter skill-creator at its improve/eval stage rather than
-authoring from scratch. Per skill, run skill-creator's loop:
+**Harden + Optimize (3 rounds — default).** A freshly mined skill is abstract, so this is essentially
+authoring from scratch. Run the refine cycle **three times** by default; each round both hardens the body
+and sharpens the description, then rereads with fresh eyes:
+- *Round 1:* rewrite the body to skill-creator's writing guide — imperative steps that explain the *why*, a
+  concrete worked example, when-to-use / when-not, and progressive disclosure if it's getting long. Draft a
+  trigger-rich, "pushy" `description` (what it does **plus** explicit "use this when…" contexts).
+- *Round 2:* reread cold and tighten — cut anything not pulling its weight; sharpen body + description.
+- *Round 3:* final fresh-eyes pass — verify the example demonstrates the technique, the steps are
+  self-contained, and the description's trigger phrases are tight; make any last refinements.
 
-1. **Draft 2–3 realistic test prompts** for the technique (the kind of request a real user would type).
-2. **Run the test cases** — spawn with-skill *and* baseline subagents for each (skill-creator's Step 1–4),
-   grade, and aggregate the benchmark.
-3. **Open the eval viewer** (`eval-viewer/generate_review.py`) so the user reviews the outputs, then wait
-   for their feedback. *(This human-review pause is intrinsic to the loop — do not skip it.)*
-4. **Revise the `SKILL.md`** from the feedback + benchmark, and re-run until the user is satisfied or
-   feedback is empty.
-5. **Optimize the description** for triggering (`scripts/run_loop.py`), then apply `best_description` to
-   the frontmatter.
-6. **Package** the skill (`scripts/package_skill.py`) if a `present_files`/packaging path is available.
+You may stop early before round 3 only if a pass produces no meaningful change (the skill has converged);
+otherwise complete all three. Validate format after each round with `python -m scripts.quick_validate
+<skill-dir>`.
 
-Preserve each skill's `## Provenance` section through the rewrite (source video, timestamps, score) — it is
-SkillScribe's audit trail and skill-creator won't know to keep it.
+**Optimize the description (automated triggering optimizer).** This tunes whether the skill *fires*, not
+task outputs — so it's kept. Generate ~20 realistic trigger queries (a mix of should-trigger and
+should-not-trigger), then run the optimizer from the bundled dir:
+```
+python -m scripts.run_loop --eval-set <queries.json> --skill-path <skill-dir> --model <session-model-id> --max-iterations 3
+```
+Apply the returned `best_description` to the frontmatter (show the user before/after + scores). Needs
+`claude -p` (Claude Code only). Note: many should-trigger *advice* queries ("how do I add memory?") under-
+trigger by design — Claude answers them directly — so don't chase a perfect score; the optimizer often just
+confirms a good hand-written description.
 
-**Throughput note (not a money gate):** the only metered, pay-per-use cost in SkillScribe is the Gemini
-watch (Step 3, separate API key). This Step 5 loop runs entirely inside Claude Code on the user's
-subscription — **no extra Gemini calls, no per-call dollar charges**. Its real costs are wall-clock time,
-plan usage / rate-limit consumption (each skill fans out several subagent runs), and the user's review
-attention. So: a single skill or a small set — just proceed. Before starting the loop over a **large**
-batch of survivors, give the user a one-line heads-up that it's a long, interactive, per-skill process and
-let them confirm or pick a subset.
+**Package.** Produce the distributable artifact:
+`PYTHONIOENCODING=utf-8 python -m scripts.package_skill <skill-dir> dist`. The env var is needed on Windows
+(the script prints emoji; the default cp1252 stdout can't encode them). Output `.skill` files land in `dist/`.
+
+> Windows note: the bundled scripts are patched so `claude -p` launches via the npm `.cmd` shim
+> (`scripts/utils.py:claude_argv`); see `.claude/skills/skill-creator/VENDORED.md`.
+
+**Do NOT** run the output eval viewer (`eval-viewer/generate_review.py`), the with-skill-vs-baseline A/B
+subagent runs, or benchmark/grading. Those compare task *outputs* and require per-example human review — the
+wrong tool for an abstract mined skill. (Description optimization above is *triggering* tuning, which is
+different and stays.)
+
+Preserve each skill's `## Provenance` section throughout — it's SkillScribe's audit trail. Validate format
+with `python -m scripts.quick_validate <skill-dir>` (run from the bundled `.claude/skills/skill-creator/`).
 
 ## 6. Report
 
 Summarize for the user: videos watched, skills written vs. skipped (with scores), what the review kept /
-revised / discarded, how each survivor changed after the skill-creator loop (description/body/benchmark),
-the Suggested Agents, and the paths to `skills/REVIEW.md` and the final `SKILL.md` folders (and any packaged
-`.skill` files).
+revised / discarded, how each survivor's body + description changed across the two Harden+Optimize rounds,
+the Suggested Agents, and the paths to `skills/REVIEW.md` and the final `SKILL.md` folders.
 
 ## Guardrails
 
 - Never watch more than one video without explicit approval (the Gemini cost gate — that is the only
   metered-dollar step).
-- The Step 5 skill-creator loop is subscription compute, not metered dollars — don't gate it as if it costs
-  money; only flag time/attention before a large batch.
+- Step 5 is deterministic, guideline-driven refinement (3 rounds of Harden + Optimize by default) — **no** eval viewer,
+  A/B subagent runs, benchmarks, or `run_loop` optimizer. It's subscription compute, not metered dollars.
 - Never write the API key to any file; it is environment-only.
 - Only delete skill folders the reviewer explicitly marks *discard* — nothing else.
-- Preserve the `## Provenance` block when skill-creator rewrites a skill.
+- Preserve the `## Provenance` block when refining a skill.
 - If a step errors twice, stop and surface it rather than guessing.

@@ -66,10 +66,10 @@ mines the reusable techniques into **Claude Code skills**. Most of a talk is fil
 SkillScribe extracts only what's worth keeping, scores it, and prunes the rest.
 
 ```
-request ─▶ discover ─▶ watch (Gemini) ─▶ generate ─▶ triage + prune ─▶ harden (skill-creator)
- "watch 5    (yt-dlp)    full video+audio;   score-     keep/revise/        eval loop +
-  videos on              excludes ads/intros gated      discard +           trigger-tuned
-  prompting"                                 per tech   Suggested Agents    description; package
+request ─▶ discover ─▶ watch (Gemini) ─▶ generate ─▶ triage + prune ─▶ harden + optimize
+ "watch 5    (yt-dlp)    full video+audio;   score-     keep/revise/        3 rounds, skill-creator
+  videos on              excludes ads/intros gated      discard +           guidelines: rewrite body
+  prompting"                                 per tech   Suggested Agents    + trigger-rich description
 ```
 
 Two layers:
@@ -90,9 +90,9 @@ From the repo, just ask:
 ```
 
 The agent discovers the videos, shows them with a cost estimate, **asks before watching** (each video is a
-paid Gemini call), generates skills, triages them into `skills/` with a `skills/REVIEW.md`, then runs
-`skill-creator` on each survivor (test cases → eval review → trigger-tuned description → package). That last
-loop is interactive and runs on your Claude subscription — no extra Gemini cost.
+paid Gemini call), generates skills, triages them into `skills/` with a `skills/REVIEW.md`, then refines each
+survivor — three rounds (default) of hardening the body and optimizing the description using `skill-creator`'s authoring
+guidelines (no eval/A-B testing). That refinement runs on your Claude subscription — no extra Gemini cost.
 
 ### Directly via the CLI
 
@@ -129,8 +129,8 @@ $env:GEMINI_API_KEY = "<your-key>"        # environment only; never written to a
 ## 🧩 Bundled skill-creator
 
 SkillScribe vendors Anthropic's official **`skill-creator`** skill into `.claude/skills/skill-creator/`
-so the package is self-contained: Step 5 (hardening each mined skill via the full eval/iterate loop) works
-for anyone who clones the repo, with no separate plugin install. Claude Code auto-discovers it as the
+so the package is self-contained: Step 5 (refining each mined skill against skill-creator's authoring
+guidelines) works for anyone who clones the repo, with no separate plugin install. Claude Code auto-discovers it as the
 project skill `skill-creator`. It's copied **unmodified** under the **Apache License 2.0** — see
 `.claude/skills/skill-creator/LICENSE.txt` and `VENDORED.md` in that folder for provenance and how to
 refresh it. © Anthropic.

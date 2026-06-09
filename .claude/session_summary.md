@@ -1,48 +1,78 @@
-# Session Summary — 2026-06-09 21:xx
+# Session Summary — 2026-06-10 01:xx
 
 ## Current task
-Built **SkillScribe**: a tool that watches YouTube videos with Gemini (native URL ingestion, no download)
-and selectively mines reusable **Claude Code skills** from them. Architecture is two layers: a callable
-`/skillscribe` Claude agent (the user-facing surface) that drives a deterministic Python tool layer
-(`skill_miner/`). The full pipeline — parse → discover → watch → generate → review/prune — is implemented.
-The only unverified path is the live paid Gemini watch (user will run it with their own key).
+Hardening and finalizing **SkillScribe** (YouTube → Claude Code skill miner) end-to-end. This session ran the
+real Gemini watch on one video, fixed bugs the live run exposed, **vendored + patched + pruned `skill-creator`
+into the repo**, reworked **Step 5** (refine each mined skill) several times per user direction, ran the full
+Step 5 (harden → optimize description → package) on the two mined skills, trimmed the bundled skill-creator
+guidelines doc to match the pruned files, and finally set the **harden+optimize default to 3 rounds**.
+Nothing is git-committed yet.
 
 ## Status
 - **Completed this session:**
-  - Step 1: scaffold + `.venv` (Python 3.14) + pinned deps (`google-genai==2.8.0`, `yt-dlp==2026.3.17`). Both install with native cp314 wheels.
-  - Step 2: `config.py`, `parser.py` (hybrid regex-first + Gemini fallback), `discovery.py` (yt-dlp search/channel/date-filter, skips Shorts), `cli.py` + `__main__.py`. Verified parse + discover on real queries (keyword, channel, date-filtered all return real videos).
-  - Step 3: `schema.py` (OpenAPI-subset WatchResult schema + extraction prompt), `watcher.py` (`resolve_model` default `gemini-3.1-pro` + fallback list; native YouTube `file_data` ingestion). **Paid checkpoint run was SKIPPED at user request.**
-  - Step 4: `generator.py` (threshold-gated SKILL.md + Provenance + `skills/_run/manifest.json`), `pipeline.py` (cost-gated `run`, `--dry-run`=1 video, batch needs `--yes`). Verified generator with a synthetic watch-result fixture (8 written / 3 skipped, valid SKILL.md, manifest correct).
-  - Step 5: `.claude/skills/skillscribe/SKILL.md` (callable agent), `.claude/agents/skillscribe-reviewer.md` (review/prune subagent → REVIEW.md + Suggested Agents + deletes discarded), README usage section. Frontmatter validated.
-  - **Cost control:** enforced **low media resolution** by default in the watcher call (~3× cheaper, ≈$0.25 per 15-min video vs ~$1.20). Configurable via `--media-resolution {low,medium,high}` / `SKILLSCRIBE_MEDIA_RESOLUTION`, defaults to `low`. Verified default/override/rejection.
-- **In progress:** none — all five steps + cost-control change are complete and committed to disk (not git-committed).
+  - Ran `/skillscribe` on `https://www.youtube.com/watch?v=geUv4CjPpxI` ("Code w/ Claude: Agents that remember").
+    First run used wrong model + hallucinated URL; **re-ran clean** with `gemini-3.1-pro-preview`.
+  - **Bug fixes in `skill_miner/watcher.py`:** (1) provenance — force `source_url`/`video_url` = real input URL
+    (model hallucinated `kL5pCFo2i2A`); (2) default model `gemini-3.1-pro` → `gemini-3.1-pro-preview`
+    (also config.py, cli.py, README, skillscribe SKILL.md); (3) fallback list fixed to real ids
+    (`gemini-3-pro-preview`, `gemini-3-flash-preview`, then 2.5).
+  - **Audited Gemini 3.1 integration** vs ai.google.dev docs + introspected installed `google-genai 2.8.0` —
+    all fields/enums correct (`file_data.file_uri`, global `media_resolution=LOW`, structured output). Verified
+    key access via `models.list`.
+  - **Vendored `skill-creator`** into `.claude/skills/skill-creator/` (Apache-2.0, Anthropic; `VENDORED.md` +
+    `LICENSE.txt`). Added `PyYAML==6.0.2` to requirements.txt. **Global plugin under
+    `Infrastructure/.claude/plugins/` was NEVER edited — verified (no `claude_argv` there).**
+  - **Two Windows-compat patches to the BUNDLED copy only:** `scripts/utils.py:claude_argv()` routes the npm
+    `claude.cmd` shim through `cmd /c` (bare `subprocess(["claude"…])` → WinError 2); used by `run_eval.py` +
+    `improve_description.py`. Packaging needs `PYTHONIOENCODING=utf-8` (emoji vs cp1252).
+  - **Pruned bundled skill-creator** to the harden/optimize/package essentials (removed `eval-viewer/`,
+    `scripts/aggregate_benchmark.py`, `agents/{grader,comparator,analyzer}.md`, `references/schemas.md`).
+  - **Ran full Step 5 on both mined skills:** `asynchronous-memory-consolidation` and
+    `persistent-agent-memory-implementation` — rewrote both to standard (with `## Related` cross-links,
+    Provenance preserved), ran the description optimizer (best == hand-written for both; no change), and
+    **packaged** → `dist/*.skill`. Both pass `quick_validate`.
+  - **Trimmed bundled `skill-creator/SKILL.md`** (485→~290 lines) to only describe present files; removed all
+    output-eval/A-B/viewer/blind-comparison content; added trim note + Windows notes + file map.
+  - **Set harden+optimize default to 3 rounds** (was 2) across skillscribe SKILL.md, reviewer agent,
+    bundled skill-creator SKILL.md, README, and memory.
+- **In progress:** none — all requested changes are on disk.
 - **Pending / next steps:**
-  1. User sets `GEMINI_API_KEY` (env, *before* launching Claude Code — see key-placement discussion) and runs the first real watch, e.g. `.venv\Scripts\python.exe -m skill_miner run "watch 3 videos on claude code tips" --dry-run`.
-  2. Verify the live WatchResult JSON shape matches `schema.py` (esp. `excluded_segments` + zero-skills case); adjust prompt/schema if Gemini deviates.
-  3. Reload/restart Claude Code so the project-local `/skillscribe` skill registers, then exercise the end-to-end agent path (discover → confirm → watch → generate → reviewer subagent → REVIEW.md).
-  4. Optional (offered, not built): a `--estimate` flag using SDK `count_tokens` to print exact tokens + $ before a paid call; optional zero-dep `.env` loader for friendlier key placement.
-  5. Nothing is git-committed yet — user has not asked to commit.
+  1. **Decide whether to re-run the new 3-round flow on the two existing skills** (they were finished under the
+     old 2-round default). User was asked; no answer yet.
+  2. **Git commit** — nothing committed this session. User wanted logical chunks; offered, not yet done.
+  3. Optional: regenerate `skills/REVIEW.md` (still reflects pre-harden triage; marks skill 2 "revise" which
+     is now resolved).
+  4. Optional: remove leftover `C:\Users\hoang\Downloads\feedback.json` (harmless artifact from the abandoned
+     eval-viewer flow).
 
 ## Files touched
-- `skill_miner/__init__.py`, `__main__.py`, `config.py`, `parser.py`, `discovery.py`, `schema.py`, `watcher.py`, `generator.py`, `pipeline.py`, `cli.py` (all created)
-- `requirements.txt`, `.gitignore` (created/populated)
-- `.claude/skills/skillscribe/SKILL.md`, `.claude/agents/skillscribe-reviewer.md` (created)
-- `README.md` (added How it works / Usage / Requirements sections; flags + cost caveat)
-- `.venv/` (created, gitignored)
+- `skill_miner/watcher.py` — provenance fix (~L101-106), fallback list (~L16-23)
+- `skill_miner/config.py:13`, `skill_miner/cli.py:26` — model id → gemini-3.1-pro-preview
+- `.claude/skills/skillscribe/SKILL.md` — Step 5 reworked to 3-round Harden+Optimize→Package; guardrails; preconditions (bundled skill-creator + PyYAML)
+- `.claude/agents/skillscribe-reviewer.md` — triage-only role; "three rounds (default)" downstream note
+- `.claude/skills/skill-creator/**` — VENDORED (new), then patched (`scripts/utils.py`, `run_eval.py`, `improve_description.py`), pruned (deleted eval-viewer/, aggregate_benchmark.py, agents/, references/), `SKILL.md` rewritten, `VENDORED.md` rewritten
+- `skills/asynchronous-memory-consolidation/SKILL.md`, `skills/persistent-agent-memory-implementation/SKILL.md` — full rewrites, Provenance kept, `## Related` added
+- `dist/*.skill` — packaged artifacts (gitignored)
+- `requirements.txt` — +PyYAML==6.0.2
+- `.gitignore` — +`skills/_opt/`, +`dist/`
+- `README.md` — pipeline diagram + usage (3 rounds, bundled skill-creator, model id, PyYAML)
+- memory: `Infrastructure/.claude/projects/.../memory/skillscribe-build-state.md`
 
 ## Key decisions
-- **SkillScribe = callable agent, not bare CLI** (user correction). Python is the tool layer the agent drives.
-- **Default model `gemini-3.1-pro`** (user correction), with `resolve_model` verifying + falling back at runtime.
-- **Parser = hybrid** (rules first, Gemini fallback only when low-confidence).
-- **Review/prune = the agent / reviewer subagent**, not Python. Tool layer stops at `generate` + `manifest.json`.
-- **Key is environment-only**, never written to a file (security). Must be set before Claude Code launches.
-- **Low media resolution enforced by default** to cap cost; user explicitly wanted to avoid expensive calls.
-- Deps hard-limited to `google-genai` + `yt-dlp` only.
+- **Step 5 = refine the mined skill to skill-creator's AUTHORING GUIDELINES, NOT its output-eval machinery.**
+  User explicitly killed the eval-viewer / with-skill-vs-baseline A/B / benchmark. But KEPT the automated
+  **description (triggering) optimizer** (`run_loop`) and **packaging** — those are not A/B testing.
+- **3 rounds is the default** for the harden+optimize refinement (user set this last). Early-stop allowed only
+  if a pass yields no meaningful change.
+- **Bundle skill-creator for self-containment**; only ever edit the bundled copy, never the global plugin.
+- **Cost model:** only the Gemini watch costs metered $; Step 5 is subscription compute — don't gate it as money.
+- Description optimizer often just confirms a good hand-written description (advice-style queries under-trigger
+  by design) — don't chase a perfect score.
 
 ## Open questions / blockers
-- Live Gemini watch never executed — `GEMINI_API_KEY` was never set. Watcher correctness is unverified against a real response.
-- Whether `gemini-3.1-pro` resolves on the user's key (resolve_model will fall back + log if not).
-- User has not decided on the optional `--estimate` flag or `.env` loader.
+- Awaiting user: re-run 3-round flow on the two already-finished skills? And: commit now (and how to chunk)?
+- `skills/REVIEW.md` is stale vs the hardened skills (cosmetic).
 
 ## Next concrete step
-User sets `GEMINI_API_KEY` and runs `.venv\Scripts\python.exe -m skill_miner run "<request>" --dry-run` to validate the live watcher output against `schema.py`.
+Ask the user whether to (a) re-harden the two existing skills under the new 3-round default and/or (b) git-commit
+the full session's work in logical chunks — then do whichever they pick.

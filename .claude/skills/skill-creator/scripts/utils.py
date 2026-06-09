@@ -1,7 +1,24 @@
 """Shared utilities for skill-creator scripts."""
 
+import shutil
+import sys
 from pathlib import Path
 
+
+def claude_argv(args: list[str]) -> list[str]:
+    """Build an argv list to launch the `claude` CLI cross-platform.
+
+    On Windows the `claude` on PATH is an npm shim (`claude.cmd`), which
+    `subprocess` with shell=False cannot launch directly via CreateProcess
+    (raises WinError 2). Route `.cmd`/`.bat` shims through `cmd /c`. On POSIX,
+    use the resolved path (or bare "claude") as-is.
+
+    [SkillScribe Windows-compat patch — see .claude/skills/skill-creator/VENDORED.md]
+    """
+    exe = shutil.which("claude") or "claude"
+    if sys.platform == "win32" and exe.lower().endswith((".cmd", ".bat")):
+        return ["cmd", "/c", exe, *args]
+    return [exe, *args]
 
 
 def parse_skill_md(skill_path: Path) -> tuple[str, str, str]:

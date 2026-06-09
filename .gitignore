@@ -16,3 +16,9 @@ __pycache__/
 # SkillScribe run artifacts (generated skills under skills/ are kept;
 # only the transient run manifest is ignored)
 skills/_run/
+
+# Step 5 scratch: description-optimizer query sets + logs (regenerable)
+skills/_opt/
+
+# Packaged .skill build artifacts
+dist/

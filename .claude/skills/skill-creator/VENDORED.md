@@ -1,16 +1,26 @@
 # Vendored: skill-creator
 
-This directory is a **bundled, unmodified copy** of Anthropic's official
+This directory is a **bundled, lightly-modified copy** of Anthropic's official
 `skill-creator` skill, vendored into SkillScribe so the package is self-contained:
-anyone who clones this repo can run SkillScribe's Step 5 (harden each mined skill
-with the full skill-creator eval/iterate loop) **without separately installing the
-skill-creator plugin**.
+anyone who clones this repo can run SkillScribe's Step 5 (harden each mined skill,
+then optimize its triggering description and package it) **without separately
+installing the skill-creator plugin**.
 
 - **Upstream:** `skill-creator` plugin, `claude-plugins-official` marketplace (Anthropic).
 - **Author:** Anthropic (support@anthropic.com).
 - **License:** Apache License 2.0 — see `LICENSE.txt` in this directory.
-- **Modifications:** none. Files are copied verbatim from the upstream plugin's
-  `skills/skill-creator/` tree.
+- **Modifications (vs. upstream):**
+  1. **Windows-compat patch** — `scripts/utils.py` adds a `claude_argv()` helper, and
+     `scripts/run_eval.py` + `scripts/improve_description.py` use it instead of a bare
+     `["claude", …]`. On native Windows `claude` is an npm `.cmd` shim that
+     `subprocess` (shell=False) can't launch directly (WinError 2); the helper routes
+     `.cmd`/`.bat` shims through `cmd /c`. Search the code for "Windows-compat patch".
+  2. **Pruned files** — the output-evaluation / A-B-testing machinery that SkillScribe's
+     Step 5 doesn't use was removed (the eval-viewer, benchmark aggregation, and the
+     grader/comparator/analyzer agents). The retained scripts cover description
+     optimization (`run_loop`/`run_eval`/`improve_description`/`generate_report`),
+     validation (`quick_validate`), and packaging (`package_skill`).
+  Everything else is copied verbatim from the upstream `skills/skill-creator/` tree.
 
 SkillScribe invokes this via the `Skill` tool as `skill-creator`. Because it lives
 under this project's `.claude/skills/`, Claude Code auto-discovers it as a project
@@ -19,4 +29,5 @@ that copy (`skill-creator:skill-creator`) coexists; SkillScribe targets the bund
 one by its plain name.
 
 To refresh this copy against a newer upstream, re-copy the plugin's
-`skills/skill-creator/` tree over this directory and keep this file.
+`skills/skill-creator/` tree over this directory, then re-apply the two modifications
+above (the Windows-compat patch and the file pruning) and keep this file.

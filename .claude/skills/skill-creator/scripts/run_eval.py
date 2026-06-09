@@ -16,7 +16,7 @@ import uuid
 from concurrent.futures import ProcessPoolExecutor, as_completed
 from pathlib import Path
 
-from scripts.utils import parse_skill_md
+from scripts.utils import claude_argv, parse_skill_md
 
 
 def find_project_root() -> Path:
@@ -67,13 +67,12 @@ def run_single_query(
         )
         command_file.write_text(command_content)
 
-        cmd = [
-            "claude",
+        cmd = claude_argv([
             "-p", query,
             "--output-format", "stream-json",
             "--verbose",
             "--include-partial-messages",
-        ]
+        ])
         if model:
             cmd.extend(["--model", model])
 
