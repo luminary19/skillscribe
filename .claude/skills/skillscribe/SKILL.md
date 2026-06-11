@@ -84,21 +84,40 @@ channel/URL directly.
   .venv\Scripts\python.exe -m skill_miner run "<request>" --dry-run
   ```
 
-## 3. Watch + generate
+## 3. Watch → structure → generate (two-pass; you do the structuring)
 
-After approval, run the full chain (writes SKILL.md files for skills scoring ≥ threshold, logs the rest,
-and appends to `skills/_run/manifest.json`):
+The watch is two-pass: Gemini only does what you can't — **watch** the video and write exhaustive
+timestamped notes (a free caption transcript is auto-attached when one exists). **You (Claude) do the
+structuring pass yourself** — it's free subscription compute and a stronger extraction model than Gemini.
 
-```powershell
-.venv\Scripts\python.exe -m skill_miner run "<request>" --yes
-```
+After approval, for **each** video:
 
-Prefer this single `run --yes` for batches. If you need finer control (e.g. confirm each video), drive the
-discrete subcommands instead — `watch <url>` prints one video's raw JSON, and `generate <watch.json>`
-writes its skills.
+1. **Notes pass (the one paid call per video):**
+   ```powershell
+   .venv\Scripts\python.exe -m skill_miner watch "<url>" --notes-only
+   ```
+   Prints JSON with `notes_path` (saved under `skills/_run/notes/<videoid>.md`).
+2. **Structuring pass (you, no API call):** Read the notes file, then read `skill_miner/schema.py` and
+   follow its `STRUCTURING_PROMPT` rules against `WATCH_RESULT_SCHEMA` exactly: be selective about
+   *which* techniques qualify (zero skills is a valid outcome), but exhaustive about *each* one you keep —
+   long-form `details`, every `code_or_commands` snippet verbatim with timestamp, self-contained `steps`,
+   plus `pitfalls`/`prerequisites`/`example_use`/`key_quotes` where the notes support them. Work only
+   from the notes; invent nothing. Write the WatchResult JSON to `skills/_run/watch/<videoid>.json`,
+   including `"_notes_path": "<the notes path>"` so provenance records it.
+3. **Generate:**
+   ```powershell
+   .venv\Scripts\python.exe -m skill_miner generate skills/_run/watch/<videoid>.json
+   ```
+   Writes SKILL.md files for skills scoring ≥ threshold, logs the rest, appends to
+   `skills/_run/manifest.json`.
 
-Watch the tool's stderr: it logs each skill written, each sub-threshold skill skipped, and the resolved
-model id (if `gemini-3.1-pro-preview` was unavailable and it fell back, surface that to the user).
+Watch the tool's stderr: it logs the transcript attachment, each skill written, each sub-threshold skill
+skipped, and the resolved model id (if `gemini-3.1-pro-preview` was unavailable and it fell back, surface
+that to the user).
+
+> Headless alternative: `run "<request>" --yes` still does the full chain in one command, but then Gemini
+> (a weaker extractor) performs the structuring pass as a second cheap text-only call. Prefer the per-video
+> flow above; use `run` only if the user explicitly wants it fully unattended.
 
 ## 4. Triage + prune (reviewer subagent)
 

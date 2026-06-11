@@ -13,7 +13,7 @@ from .config import Config
 from .discovery import discover
 from .generator import generate_from_watch
 from .parser import parse_query
-from .watcher import resolve_model, watch_url
+from .watcher import extract_skills, resolve_model, save_notes, watch_notes
 
 
 class ApprovalRequired(RuntimeError):
@@ -34,7 +34,10 @@ def run_pipeline(request: str, config: Config, *, dry_run: bool = False, approve
     if dry_run:
         ref = refs[0]
         print(f"[pipeline] dry-run: watching ONE video ({ref.url}); nothing will be written.", file=sys.stderr)
-        result = watch_url(ref.url, config, client=client, model=model)
+        notes_result = watch_notes(ref.url, config, client=client, model=model)
+        result = extract_skills(notes_result["notes"], ref.url, config, client=client, model=model)
+        result["_notes"] = notes_result["notes"]
+        result["_transcript_chars"] = notes_result["transcript_chars"]
         return {
             "dry_run": True,
             "query": query.to_dict(),
@@ -53,7 +56,12 @@ def run_pipeline(request: str, config: Config, *, dry_run: bool = False, approve
     runs = []
     for ref in refs:
         print(f"[pipeline] watching {ref.url}", file=sys.stderr)
-        result = watch_url(ref.url, config, client=client, model=model)
+        notes_result = watch_notes(ref.url, config, client=client, model=model)
+        notes_path = save_notes(notes_result, config)
+        result = extract_skills(notes_result["notes"], ref.url, config, client=client, model=model)
+        result["_notes_path"] = str(notes_path)
+        result["_transcript_chars"] = notes_result["transcript_chars"]
+        result["_media_resolution"] = config.media_resolution
         summary = generate_from_watch(result, config)
         runs.append(summary)
 

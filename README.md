@@ -65,11 +65,17 @@ SkillScribe watches YouTube videos with **Gemini** (natively, via URL — no dow
 mines the reusable techniques into **Claude Code skills**. Most of a talk is filler, ads, and intros;
 SkillScribe extracts only what's worth keeping, scores it, and prunes the rest.
 
+The watch is **two-pass**: Gemini's one paid video call produces exhaustive timestamped notes (verbatim
+code/commands, quotes, reasoning — anchored by a free caption transcript fetched via yt-dlp), then the
+notes are structured into scored skills. In the agent flow Claude does that structuring for free; the
+standalone CLI uses a cheap Gemini text-only call instead.
+
 ```
-request ─▶ discover ─▶ watch (Gemini) ─▶ generate ─▶ triage + prune ─▶ harden + optimize
- "watch 5    (yt-dlp)    full video+audio;   score-     keep/revise/        3 rounds, skill-creator
-  videos on              excludes ads/intros gated      discard +           guidelines: rewrite body
-  prompting"                                 per tech   Suggested Agents    + trigger-rich description
+request ─▶ discover ─▶ watch (Gemini) ─▶ structure ─▶ generate ─▶ triage + prune ─▶ harden + optimize
+ "watch 5    (yt-dlp)    exhaustive notes:    notes →     score-     keep/revise/      3 rounds, skill-creator
+  videos on              video+audio+free     skills      gated      discard +         guidelines: rewrite body
+  prompting"             transcript; excludes (Claude,    per tech   Suggested Agents  + trigger-rich description
+                         ads/intros           free)
 ```
 
 Two layers:
@@ -111,7 +117,8 @@ $env:GEMINI_API_KEY = "<your-key>"        # environment only; never written to a
 .venv\Scripts\python.exe -m skill_miner run "watch 5 videos on claude code tips" --yes        # full batch
 ```
 
-**Subcommands:** `parse` · `discover` · `watch <url>` · `generate <watch.json>` · `run`.
+**Subcommands:** `parse` · `discover` · `watch <url>` (add `--notes-only` to stop after the paid notes
+pass — saved to `skills/_run/notes/` — and structure them with a stronger model) · `generate <watch.json>` · `run`.
 **Global flags:** `--model` (default `gemini-3.1-pro-preview`) · `--threshold` (default `6`) · `--output-dir` (default `skills`) · `--media-resolution` (default `low`).
 
 > ⚠️ Each watched video is a paid Gemini API call. To keep costs predictable, video is sent at **low media

@@ -46,7 +46,13 @@ def _render_skill_md(skill: dict, result: dict, model: str | None) -> str:
     slug = _kebab(name)
     description = skill.get("description", "").strip()
     technique = skill.get("technique", "").strip()
+    details = (skill.get("details") or "").strip()
     steps = skill.get("steps") or []
+    code_or_commands = skill.get("code_or_commands") or []
+    pitfalls = skill.get("pitfalls") or []
+    prerequisites = skill.get("prerequisites") or []
+    example_use = (skill.get("example_use") or "").strip()
+    key_quotes = skill.get("key_quotes") or []
     timestamps = skill.get("timestamps") or []
     score = skill.get("score")
     rationale = skill.get("rationale", "").strip()
@@ -65,14 +71,54 @@ def _render_skill_md(skill: dict, result: dict, model: str | None) -> str:
         technique or description,
         "",
     ]
+    if details:
+        lines.append(details)
+        lines.append("")
+    if prerequisites:
+        lines.append("## Prerequisites")
+        lines.append("")
+        lines.extend(f"- {p}" for p in prerequisites)
+        lines.append("")
     if steps:
         lines.append("## Steps")
         lines.append("")
         lines.extend(f"{i}. {s}" for i, s in enumerate(steps, 1))
         lines.append("")
+    if code_or_commands:
+        lines.append("## Code & commands")
+        lines.append("")
+        for snippet in code_or_commands:
+            context = (snippet.get("context") or "").strip()
+            stamp = (snippet.get("timestamp") or "").strip()
+            label = f"{context} ({stamp})" if stamp else context
+            if label:
+                lines.append(f"**{label}**")
+                lines.append("")
+            lines.append("```")
+            lines.append((snippet.get("verbatim") or "").rstrip())
+            lines.append("```")
+            lines.append("")
+    if example_use:
+        lines.append("## Example")
+        lines.append("")
+        lines.append(example_use)
+        lines.append("")
+    if pitfalls:
+        lines.append("## Pitfalls")
+        lines.append("")
+        lines.extend(f"- {p}" for p in pitfalls)
+        lines.append("")
+    if key_quotes:
+        lines.append("## Key quotes")
+        lines.append("")
+        lines.extend(f'> "{q.strip()}"' for q in key_quotes)
+        lines.append("")
     lines.append("## Provenance")
     lines.append("")
     lines.append(f"- **Source:** [{source_title}]({source_url})")
+    notes_path = result.get("_notes_path")
+    if notes_path:
+        lines.append(f"- **Watch notes:** {notes_path}")
     if timestamps:
         lines.append(f"- **Timestamps:** {', '.join(timestamps)}")
     if score is not None:
@@ -132,6 +178,7 @@ def generate_from_watch(result: dict, config: Config) -> dict:
         "model": model,
         "has_skills": result.get("has_skills"),
         "no_skills_reason": result.get("no_skills_reason"),
+        "notes_path": result.get("_notes_path"),
         "excluded_segments": result.get("excluded_segments", []),
         "written": written,
         "skipped": skipped,
@@ -155,6 +202,7 @@ def generate_from_file(source: str, config: Config) -> dict:
     if source == "-":
         raw = sys.stdin.read()
     else:
-        raw = Path(source).read_text(encoding="utf-8")
+        # utf-8-sig: tolerate a BOM (PowerShell's Out-File writes one by default)
+        raw = Path(source).read_text(encoding="utf-8-sig")
     result = json.loads(raw)
     return generate_from_watch(result, config)

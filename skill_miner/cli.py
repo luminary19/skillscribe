@@ -5,7 +5,11 @@ Subcommands (driven by the ``/skillscribe`` agent, or usable directly):
     parse "<request>"        Print the parsed Query as JSON. No network unless
                              rules are low-confidence and a key is present.
     discover "<request>"     Resolve to concrete video URLs. No paid calls.
-    watch <url>              One paid Gemini call; print raw WatchResult JSON.
+    watch <url>              Two-pass watch: one paid video call producing
+                             exhaustive notes (saved under <output>/_run/notes/),
+                             then a cheap text call structuring them; prints the
+                             WatchResult JSON. --notes-only stops after the notes
+                             pass so a stronger model (Claude) can structure them.
     generate <watch.json>    Write SKILL.md(s) above threshold + update manifest.
     run "<request>"          Full chain. --dry-run watches exactly one video and
                              writes nothing; batch (>1) requires --yes.
@@ -48,6 +52,12 @@ def _build_parser() -> argparse.ArgumentParser:
 
     p_watch = sub.add_parser("watch", help="Watch one video with Gemini; print raw JSON.")
     p_watch.add_argument("url")
+    p_watch.add_argument(
+        "--notes-only",
+        action="store_true",
+        help="Stop after the notes pass (the only paid video call); print the notes "
+        "path so a stronger model can do the structuring pass.",
+    )
     _add_global_flags(p_watch)
 
     p_gen = sub.add_parser("generate", help="Generate SKILL.md(s) from a watch-result JSON file (or '-').")
@@ -107,10 +117,28 @@ def cmd_discover(args: argparse.Namespace) -> int:
 
 
 def cmd_watch(args: argparse.Namespace) -> int:
-    from .watcher import watch_url
+    from .watcher import extract_skills, save_notes, watch_notes
 
     config = _config_from_args(args, require_key=True)
-    result = watch_url(args.url, config)
+    notes_result = watch_notes(args.url, config)
+    notes_path = save_notes(notes_result, config)
+
+    if args.notes_only:
+        _print_json(
+            {
+                "video_url": args.url,
+                "notes_path": str(notes_path),
+                "transcript_chars": notes_result["transcript_chars"],
+                "model": notes_result["_model"],
+                "media_resolution": notes_result["_media_resolution"],
+            }
+        )
+        return 0
+
+    result = extract_skills(notes_result["notes"], args.url, config)
+    result["_notes_path"] = str(notes_path)
+    result["_transcript_chars"] = notes_result["transcript_chars"]
+    result["_media_resolution"] = config.media_resolution
     _print_json(result)
     return 0
 
