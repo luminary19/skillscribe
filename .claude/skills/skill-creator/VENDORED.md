@@ -10,12 +10,21 @@ installing the skill-creator plugin**.
 - **Author:** Anthropic (support@anthropic.com).
 - **License:** Apache License 2.0 — see `LICENSE.txt` in this directory.
 - **Modifications (vs. upstream):**
-  1. **Windows-compat patch** — `scripts/utils.py` adds a `claude_argv()` helper, and
-     `scripts/run_eval.py` + `scripts/improve_description.py` use it instead of a bare
-     `["claude", …]`. On native Windows `claude` is an npm `.cmd` shim that
-     `subprocess` (shell=False) can't launch directly (WinError 2); the helper routes
-     `.cmd`/`.bat` shims through `cmd /c`. Search the code for "Windows-compat patch".
-  2. **Pruned files** — the output-evaluation / A-B-testing machinery that SkillScribe's
+  1. **Windows-compat patch — `claude` launcher** — `scripts/utils.py` adds a
+     `claude_argv()` helper, and `scripts/run_eval.py` + `scripts/improve_description.py`
+     use it instead of a bare `["claude", …]`. On native Windows `claude` is an npm
+     `.cmd` shim that `subprocess` (shell=False) can't launch directly (WinError 2); the
+     helper routes `.cmd`/`.bat` shims through `cmd /c`. Search the code for
+     "Windows-compat patch".
+  2. **Windows-compat patch — stdout streaming** — `scripts/run_eval.py` originally polled
+     the `claude -p` pipe with `select.select()` + `os.read()`, which is POSIX-only:
+     `select()` on a pipe (not a socket) raises `WinError 10038` on Windows, so under the
+     `ProcessPoolExecutor` *every* query failed and all trigger rates came back 0.0,
+     silently producing meaningless optimization scores. The read loop now consumes
+     `process.stdout` as a blocking line iterator with a `threading.Timer` watchdog that
+     kills the process on timeout (the helper `_kill_process`), preserving the early
+     stream-event detection. Cross-platform; no `select`/`os.read`.
+  3. **Pruned files** — the output-evaluation / A-B-testing machinery that SkillScribe's
      Step 5 doesn't use was removed (the eval-viewer, benchmark aggregation, and the
      grader/comparator/analyzer agents). The retained scripts cover description
      optimization (`run_loop`/`run_eval`/`improve_description`/`generate_report`),
